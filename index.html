@@ -358,16 +358,46 @@ async function sync(action, input) {
     if (!isOwner()) throw Error('غير مصرح بإدارة المندوبين.');
     const name = String(input.name || '').trim().replace(/\s+/g, ' ');
     if (!name) throw Error('اكتب اسم المندوب.');
-    const existing = nextData.agents.find(a => a.name === name);
-    if (existing) {
-      existing.phone = String(input.phone || '').trim();
-      existing.email = String(input.email || '').trim();
+    const oldName = String(input.oldName || '').trim().replace(/\s+/g, ' ');
+    const phone = String(input.phone || '').trim();
+    const email = String(input.email || '').trim();
+
+    if (oldName) {
+      if (oldName !== name && nextData.agents.some(a => a.name === name)) {
+        throw Error('يوجد مندوب آخر مسجل بهذا الاسم بالفعل.');
+      }
+      const existing = nextData.agents.find(a => a.name === oldName);
+      if (existing) {
+        existing.name = name;
+        existing.phone = phone;
+        existing.email = email;
+      } else {
+        nextData.agents.push({ name, phone, email });
+      }
+      if (oldName !== name) {
+        for (const entry of nextData.entries) {
+          if (entry.agent === oldName) entry.agent = name;
+        }
+        for (const cust of nextData.customers) {
+          if (cust.agent === oldName) cust.agent = name;
+        }
+      }
     } else {
-      nextData.agents.push({
-        name,
-        phone: String(input.phone || '').trim(),
-        email: String(input.email || '').trim()
-      });
+      const existing = nextData.agents.find(a => a.name === name);
+      if (existing) {
+        existing.phone = phone;
+        existing.email = email;
+      } else {
+        nextData.agents.push({ name, phone, email });
+      }
+    }
+  } else if (action === 'delete-agent') {
+    if (!isOwner()) throw Error('غير مصرح بحذف المندوبين.');
+    const targetName = String(input.name || '').trim();
+    if (!targetName) throw Error('المندوب غير موجود.');
+    nextData.agents = nextData.agents.filter(a => a.name !== targetName);
+    for (const cust of nextData.customers) {
+      if (cust.agent === targetName) cust.agent = '';
     }
   } else if (action === 'import') {
     if (!isOwner()) throw Error('غير مصرح باستيراد البيانات.');
@@ -469,15 +499,34 @@ function addEntry(type, customer) {
 
 function addAgent(onSaved, agent) {
   if (!isOwner()) return;
-  form(agent ? 'تعديل بيانات المندوب' : 'إضافة مندوب',
-    '<label>اسم المندوب<input name="name" required maxlength="100" value="' + safe(agent?.name || '') + '" ' + (agent ? 'readonly' : '') + '></label>' +
+  const oldName = agent?.name || '';
+  form(agent ? 'تعديل / حذف المندوب' : 'إضافة مندوب',
+    '<label>اسم المندوب<input name="name" required maxlength="100" value="' + safe(oldName) + '"></label>' +
     '<label>رقم الموبايل (اختياري)<input type="tel" name="phone" maxlength="30" value="' + safe(agent?.phone || '') + '"></label>' +
-    '<label>إيميل أو ملاحظة (اختياري)<input type="text" name="email" maxlength="254" value="' + safe(agent?.email || '') + '"></label>',
+    '<label>إيميل أو ملاحظة (اختياري)<input type="text" name="email" maxlength="254" value="' + safe(agent?.email || '') + '"></label>' +
+    (agent ? '<div class="bar" style="margin-top:14px"><button type="button" class="danger" id="deleteAgentBtn">حذف المندوب</button></div>' : ''),
     f => sync('agent', {
+      oldName,
       name: f.get('name').trim().replace(/\s+/g, ' '),
       phone: f.get('phone'),
       email: f.get('email')
     }), onSaved);
+
+  if (agent) {
+    el('deleteAgentBtn').onclick = async event => {
+      if (!confirm('تأكيد حذف المندوب "' + oldName + '"؟')) return;
+      event.currentTarget.disabled = true;
+      try {
+        await sync('delete-agent', { name: oldName });
+        el('modal').close();
+        el('notice').textContent = 'تم حذف المندوب.';
+        if (onSaved) onSaved();
+      } catch (error) {
+        el('error').textContent = error.message || 'تعذر حذف المندوب.';
+        event.currentTarget.disabled = false;
+      }
+    };
+  }
 }
 
 el('addAgent').onclick = () => addAgent();
@@ -488,7 +537,7 @@ el('agentList').onclick = event => {
   const agent = representatives().find(item => item.name === button.dataset.agent);
   if (!agent) return;
   const payments = data.entries.filter(entry => entry.type === 'payment' && entry.agent === agent.name);
-  show('تحصيلات ' + agent.name, '<div class="bar"><button id="editAgent" type="button">تعديل المندوب</button></div>' + collectionStatement(payments));
+  show('تحصيلات ' + agent.name, '<div class="bar"><button id="editAgent" type="button">تعديل / حذف المندوب</button></div>' + collectionStatement(payments));
   el('editAgent').onclick = () => addAgent(undefined, agent);
 };
 
