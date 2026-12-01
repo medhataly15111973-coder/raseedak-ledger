@@ -21,32 +21,19 @@
 </header>
 <main>
   <p id="session" role="status">جاري تحميل الحساب…</p>
-  <section id="access" hidden>
-    <h2 id="accessTitle">تسجيل الدخول</h2>
-    <form id="accessForm">
-      <div id="setupFields" hidden>
-        <label>مفتاح التهيئة<input name="key" type="password"></label>
-        <label>اسم المالك<input name="owner" maxlength="100"></label>
-        <label>اسم النشاط<input name="business" maxlength="100"></label>
-      </div>
-      <label>الإيميل<input type="email" name="email" required autocomplete="username"></label>
-      <label>كلمة المرور<input type="password" required name="password" minlength="6" maxlength="128"></label>
-      <p id="accessError" role="alert"></p>
-      <footer><button class="primary" type="submit">دخول</button></footer>
-    </form>
-  </section>
   <div id="workspace" hidden>
     <div class="bar">
-      <button id="settings" type="button">إعدادات التطبيق</button>
-      <button id="logout" type="button">خروج</button>
+      <button class="primary" id="ownerLoginBtn" type="button">دخول المالك</button>
+      <button id="lockOwnerBtn" type="button" hidden>قفل وضع المالك</button>
+      <button id="settings" type="button" hidden>إعدادات التطبيق</button>
     </div>
     <div class="stats" id="stats"></div>
     <div class="bar">
-      <button class="primary" id="add" type="button">+ عميل جديد</button>
-      <button id="debt" type="button">+ تسجيل دين</button>
-      <button id="pay" type="button">+ تسجيل دفعة</button>
+      <button class="primary" id="add" type="button" hidden>+ عميل جديد</button>
+      <button id="debt" type="button" hidden>+ تسجيل دين</button>
+      <button class="primary" id="pay" type="button">+ تسجيل دفعة</button>
     </div>
-    <div class="bar" aria-label="الأقسام">
+    <div class="bar" id="ownerTabs" aria-label="الأقسام" hidden>
       <button id="clientsTab" type="button" aria-pressed="true">العملاء</button>
       <button id="agentsTab" type="button" aria-pressed="false">المندوبين</button>
       <button id="paymentsTab" type="button" aria-pressed="false">التحصيلات</button>
@@ -69,7 +56,7 @@
       <div id="paymentList"></div>
     </section>
     <p id="notice" role="status"></p>
-    <details id="backupPanel">
+    <details id="backupPanel" hidden>
       <summary>النسخ الاحتياطي واستيراد البيانات القديمة</summary>
       <p>يمكن استيراد نسخة قديمة أو تنزيل نسخة احتياطية بصيغة JSON.</p>
       <div class="bar">
@@ -90,6 +77,9 @@
 'use strict';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getFirestore, doc, getDoc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+
+const OWNER_PIN = '1511';
+const OWNER_STORAGE_KEY = 'raseedak_owner_unlocked';
 
 const firebaseConfig = {
   apiKey: "AIzaSyD4DtufJVFhRbULkAfeXy0dsCIIfE38mGo",
@@ -115,12 +105,32 @@ const uid = () => Date.now().toString(36) + '_' + Math.random().toString(36).sli
 let branding = defaultProfile();
 let stateDoc = { profile: defaultProfile(), data: blank(), revision: 0 };
 let data = blank();
-let identity = { name: 'المالك', role: 'owner' };
+let ownerUnlocked = localStorage.getItem(OWNER_STORAGE_KEY) === '1';
 let locked = false;
 let revision = -1;
 
-const isOwner = () => identity?.role === 'owner';
+const isOwner = () => ownerUnlocked;
 function status(message) { el('session').textContent = message; }
+
+function applyRoleUI() {
+  const owner = isOwner();
+  el('ownerLoginBtn').hidden = owner;
+  el('lockOwnerBtn').hidden = !owner;
+  el('settings').hidden = !owner;
+  el('add').hidden = !owner;
+  el('debt').hidden = !owner;
+  el('ownerTabs').hidden = !owner;
+  el('backupPanel').hidden = !owner;
+
+  if (!owner) {
+    el('clients').hidden = false;
+    el('agentsPanel').hidden = true;
+    el('payments').hidden = true;
+    status('وضع التحصيل · المندوب');
+  } else {
+    status('المالك · ' + branding.owner);
+  }
+}
 
 function setBrand(profile) {
   branding = { ...defaultProfile(), ...(profile || {}) };
@@ -129,6 +139,7 @@ function setBrand(profile) {
   el('brandLogo').hidden = !branding.logo;
   if (branding.logo) el('brandLogo').src = branding.logo;
   else el('brandLogo').removeAttribute('src');
+  if (isOwner()) status('المالك · ' + branding.owner);
 }
 
 function totals() {
@@ -192,20 +203,22 @@ function representatives() {
 }
 
 function render() {
+  applyRoleUI();
   const { balances, paid, outstanding } = totals();
-  el('stats').innerHTML = [
-    ['عدد العملاء', data.customers.length],
-    ['الديون المتبقية', money(outstanding)],
-    ['إجمالي التحصيل', money(paid)]
-  ].map(([label, value]) => '<div class="stat"><span>' + label + '</span><strong>' + value + '</strong></div>').join('');
+  const statsItems = isOwner()
+    ? [['عدد العملاء', data.customers.length], ['الديون المتبقية', money(outstanding)], ['إجمالي التحصيل', money(paid)]]
+    : [['عدد العملاء', data.customers.length], ['عدد التحصيلات', data.entries.filter(e => e.type === 'payment').length], ['إجمالي التحصيل', money(paid)]];
+
+  el('stats').innerHTML = statsItems
+    .map(([label, value]) => '<div class="stat"><span>' + label + '</span><strong>' + value + '</strong></div>').join('');
 
   const query = el('search').value.trim().toLowerCase();
   el('clientList').innerHTML = data.customers
     .filter(c => c.name.toLowerCase().includes(query) || digits(c.phone || '').includes(digits(query)))
     .map(c => '<div class="row"><button type="button" data-customer="' + safe(c.id) + '">' + safe(c.name) +
       (c.phone ? '<br><small>' + safe(c.phone) + '</small>' : '') +
-      '</button><strong>' + money(balances.get(c.id) || 0) + '</strong></div>').join('') ||
-    '<p class="empty">' + (query ? 'مفيش نتائج مطابقة.' : isOwner() ? 'أضف أول عميل علشان تبدأ.' : 'لسه مفيش عملاء مخصصين لحسابك.') + '</p>';
+      '</button>' + (isOwner() ? '<strong>' + money(balances.get(c.id) || 0) + '</strong>' : '<small>تسجيل تحصيل</small>') + '</div>').join('') ||
+    '<p class="empty">' + (query ? 'مفيش نتائج مطابقة.' : isOwner() ? 'أضف أول عميل علشان تبدأ.' : 'لا يوجد عملاء مسجلون حالياً.') + '</p>';
 
   el('pay').disabled = locked || !data.customers.length;
   if (!isOwner()) return;
@@ -281,6 +294,7 @@ async function sync(action, input) {
 
   const nextData = structuredClone(data);
   if (action === 'customer') {
+    if (!isOwner()) throw Error('غير مصرح بإضافة أو تعديل العملاء.');
     const name = String(input.name || '').trim();
     if (!name) throw Error('اكتب اسم العميل.');
     if (input.id) {
@@ -299,26 +313,34 @@ async function sync(action, input) {
       });
     }
   } else if (action === 'debt' || action === 'payment') {
+    if (action === 'debt' && !isOwner()) throw Error('غير مصرح بتسجيل الديون.');
     if (!input.customer) throw Error('اختر العميل.');
-    if (action === 'payment' && !String(input.agent || '').trim()) throw Error('اختر المندوب.');
+    const agentName = String(input.agent || '').trim().replace(/\s+/g, ' ');
+    if (action === 'payment' && !agentName) throw Error('اكتب أو اختر اسم المندوب.');
+    if (action === 'payment' && !nextData.agents.some(a => a.name === agentName)) {
+      nextData.agents.push({ name: agentName, phone: '', email: '' });
+    }
     nextData.entries.push({
       id: uid(),
       type: action,
       customer: input.customer,
-      agent: action === 'payment' ? String(input.agent || '').trim() : '',
+      agent: action === 'payment' ? agentName : '',
       amount: Number(input.amount),
       date: input.date || today(),
       note: String(input.note || '').trim()
     });
   } else if (action === 'edit-entry') {
+    if (!isOwner()) throw Error('غير مصرح بتعديل الحركات.');
     const entry = nextData.entries.find(e => e.id === input.id);
     if (!entry) throw Error('الحركة غير موجودة.');
     entry.amount = Number(input.amount);
     entry.date = input.date || entry.date;
     entry.note = String(input.note || '').trim();
   } else if (action === 'delete-entry') {
+    if (!isOwner()) throw Error('غير مصرح بحذف الحركات.');
     nextData.entries = nextData.entries.filter(e => e.id !== input.id);
   } else if (action === 'agent') {
+    if (!isOwner()) throw Error('غير مصرح بإدارة المندوبين.');
     const name = String(input.name || '').trim().replace(/\s+/g, ' ');
     if (!name) throw Error('اكتب اسم المندوب.');
     const existing = nextData.agents.find(a => a.name === name);
@@ -333,6 +355,7 @@ async function sync(action, input) {
       });
     }
   } else if (action === 'import') {
+    if (!isOwner()) throw Error('غير مصرح باستيراد البيانات.');
     if (!input || !Array.isArray(input.customers) || !Array.isArray(input.entries)) {
       throw Error('صيغة ملف النسخة الاحتياطية غير صالحة.');
     }
@@ -370,6 +393,26 @@ function form(title, fields, submit, onSaved) {
   };
 }
 
+el('ownerLoginBtn').onclick = () => {
+  form('دخول المالك',
+    '<label>رمز الحماية السري<input type="password" name="pin" inputmode="numeric" autocomplete="off" required></label>',
+    async f => {
+      const enteredPin = digits(String(f.get('pin') || '')).trim();
+      if (enteredPin !== OWNER_PIN) throw Error('رمز الحماية غير صحيح.');
+      ownerUnlocked = true;
+      localStorage.setItem(OWNER_STORAGE_KEY, '1');
+      render();
+    });
+};
+
+el('lockOwnerBtn').onclick = () => {
+  ownerUnlocked = false;
+  localStorage.removeItem(OWNER_STORAGE_KEY);
+  el('clientsTab').click();
+  render();
+  el('notice').textContent = 'تم قفل وضع المالك والعودة لوضع التحصيل.';
+};
+
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
 
 function cents(value) {
@@ -391,11 +434,17 @@ function addEntry(type, customer) {
     return;
   }
   const agentOptions = agents.map(agent => '<option value="' + safe(agent.name) + '">' + safe(agent.name) + '</option>').join('');
+  const collectorAgentField = agents.length
+    ? '<label>المندوب<select name="agent" required><option value="">اختر اسمك</option>' + agentOptions + '</select></label>'
+    : '<label>اسم المندوب<input name="agent" required maxlength="100" placeholder="اكتب اسم المندوب"></label>';
+
   form(payment ? 'تسجيل دفعة' : 'تسجيل دين',
     '<label>العميل<select name="customer" required>' + options + '</select></label>' +
     '<label>المبلغ بالجنيه<input name="amount" inputmode="decimal" required></label>' +
     '<label>التاريخ<input type="date" name="date" value="' + today() + '" required></label>' +
-    (payment && isOwner() ? '<label>المندوب<select name="agent" required><option value="">اختر المندوب</option>' + agentOptions + '</select></label>' : '') +
+    (payment ? (isOwner()
+      ? '<label>المندوب<select name="agent" required><option value="">اختر المندوب</option>' + agentOptions + '</select></label>'
+      : collectorAgentField) : '') +
     '<label>ملاحظة أو رقم مرجعي<input name="note" maxlength="250"></label>',
     f => sync(type, {
       customer: f.get('customer'),
@@ -407,6 +456,7 @@ function addEntry(type, customer) {
 }
 
 function addAgent(onSaved, agent) {
+  if (!isOwner()) return;
   form(agent ? 'تعديل بيانات المندوب' : 'إضافة مندوب',
     '<label>اسم المندوب<input name="name" required maxlength="100" value="' + safe(agent?.name || '') + '" ' + (agent ? 'readonly' : '') + '></label>' +
     '<label>رقم الموبايل (اختياري)<input type="tel" name="phone" maxlength="30" value="' + safe(agent?.phone || '') + '"></label>' +
@@ -420,6 +470,7 @@ function addAgent(onSaved, agent) {
 
 el('addAgent').onclick = () => addAgent();
 el('agentList').onclick = event => {
+  if (!isOwner()) return;
   const button = event.target.closest('[data-agent]');
   if (!button) return;
   const agent = representatives().find(item => item.name === button.dataset.agent);
@@ -430,6 +481,7 @@ el('agentList').onclick = event => {
 };
 
 function customerForm(customer) {
+  if (!isOwner()) return;
   const agents = representatives().map(a => '<option value="' + safe(a.name) + '" ' + (customer?.agent === a.name ? 'selected' : '') + '>' + safe(a.name) + '</option>').join('');
   form(customer ? 'تعديل العميل' : 'عميل جديد',
     '<label>اسم العميل<input name="name" required maxlength="120" value="' + safe(customer?.name || '') + '"></label>' +
@@ -458,9 +510,10 @@ el('clientList').onclick = event => {
   const customer = data.customers.find(c => c.id === id);
   if (!customer) return;
   const controls = (isOwner() ? '<button id="clientEdit" type="button">تعديل العميل</button><button id="clientDebt" type="button">تسجيل دين</button>' : '') +
-    '<button id="clientPay" type="button">تسجيل دفعة</button>';
+    '<button class="primary" id="clientPay" type="button">تسجيل دفعة</button>';
   show('كشف حساب ' + customer.name,
-    '<p>الرصيد المتبقي <b>' + money(totals().balances.get(id) || 0) + '</b></p><div class="bar">' + controls + '</div>' +
+    (isOwner() ? '<p>الرصيد المتبقي <b>' + money(totals().balances.get(id) || 0) + '</b></p>' : '<p>تسجيل تحصيل للعميل</p>') +
+    '<div class="bar">' + controls + '</div>' +
     (isOwner() ? history(data.entries.filter(e => e.customer === id), false, true) : ''));
   if (isOwner()) {
     el('clientEdit').onclick = () => customerForm(customer);
@@ -502,6 +555,7 @@ el('body').onclick = event => {
 const tabs = [['clientsTab', 'clients'], ['agentsTab', 'agentsPanel'], ['paymentsTab', 'payments']];
 for (const [tab] of tabs) {
   el(tab).onclick = () => {
+    if (!isOwner() && tab !== 'clientsTab') return;
     for (const [button, panel] of tabs) {
       el(button).setAttribute('aria-pressed', String(button === tab));
       el(panel).hidden = button !== tab;
@@ -513,6 +567,7 @@ el('search').oninput = render;
 el('agentFilter').onchange = render;
 
 el('backup').onclick = () => {
+  if (!isOwner()) return;
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
@@ -521,11 +576,13 @@ el('backup').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-el('restore').onclick = () => el('file').click();
+el('restore').onclick = () => {
+  if (isOwner()) el('file').click();
+};
 el('file').onchange = async event => {
   const file = event.target.files[0];
   event.target.value = '';
-  if (!file) return;
+  if (!file || !isOwner()) return;
   try {
     await importData(JSON.parse(await file.text()));
   } catch (error) {
@@ -534,6 +591,7 @@ el('file').onchange = async event => {
 };
 
 async function importData(legacy) {
+  if (!isOwner()) return;
   if (!confirm('نقل البيانات إلى دفتر الحسابات على Firebase Firestore؟')) return;
   await sync('import', legacy);
   el('notice').textContent = 'تم استيراد البيانات وحفظها على Firestore.';
@@ -551,22 +609,25 @@ function readLogo(file) {
   });
 }
 
-el('settings').onclick = () => form('إعدادات التطبيق',
-  '<label>اسم المالك<input name="owner" required maxlength="100" value="' + safe(branding.owner) + '"></label>' +
-  '<label>اسم النشاط<input name="business" required maxlength="100" value="' + safe(branding.business) + '"></label>' +
-  '<label>رفع اللوجو<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>' +
-  '<label><input type="checkbox" name="remove" style="display:inline;width:auto;min-height:auto"> إزالة اللوجو الحالي</label>',
-  async formData => {
-    const file = formData.get('logo');
-    const logo = file?.size ? await readLogo(file) : formData.has('remove') ? '' : branding.logo;
-    const nextProfile = {
-      owner: String(formData.get('owner') || '').trim() || 'المالك',
-      business: String(formData.get('business') || '').trim() || 'إدارة العملاء',
-      logo
-    };
-    await persistDoc({ ...stateDoc, profile: nextProfile });
-    status('المالك · ' + branding.owner);
-  });
+el('settings').onclick = () => {
+  if (!isOwner()) return;
+  form('إعدادات التطبيق',
+    '<label>اسم المالك<input name="owner" required maxlength="100" value="' + safe(branding.owner) + '"></label>' +
+    '<label>اسم النشاط<input name="business" required maxlength="100" value="' + safe(branding.business) + '"></label>' +
+    '<label>رفع اللوجو<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>' +
+    '<label><input type="checkbox" name="remove" style="display:inline;width:auto;min-height:auto"> إزالة اللوجو الحالي</label>',
+    async formData => {
+      const file = formData.get('logo');
+      const logo = file?.size ? await readLogo(file) : formData.has('remove') ? '' : branding.logo;
+      const nextProfile = {
+        owner: String(formData.get('owner') || '').trim() || 'المالك',
+        business: String(formData.get('business') || '').trim() || 'إدارة العملاء',
+        logo
+      };
+      await persistDoc({ ...stateDoc, profile: nextProfile });
+      status('المالك · ' + branding.owner);
+    });
+};
 
 function enableLiveUpdates() {
   onSnapshot(ledgerRef, snap => {
@@ -594,7 +655,7 @@ async function start() {
   try {
     await sync();
     el('workspace').hidden = false;
-    status('المالك · ' + branding.owner);
+    applyRoleUI();
     enableLiveUpdates();
   } catch (error) {
     status('تعذر الاتصال بـ Firestore: ' + (error.message || 'تحقق من إعدادات firebaseConfig وقواعد Firestore.'));
