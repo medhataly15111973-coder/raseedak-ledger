@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#102d34">
 <title>إدارة العملاء</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f1f5f4;color:#102d34;font:16px/1.6 system-ui,sans-serif}header{background:#102d34;color:white;padding:26px 20px}main,.wrap{max-width:960px;margin:auto}main{padding:20px}h1,h2,p{margin:0}header p{color:#c6d9d8}.brand{display:flex;align-items:center;gap:12px}.brand img{width:clamp(62px,14vw,88px);height:auto;flex:none;border-radius:10px;object-fit:cover}.brand h1{font-size:clamp(24px,6vw,36px);line-height:1.25}.brand .trade{color:#ffd37a;margin-top:4px}button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:9px 14px;background:#dfecea;color:#102d34;min-height:44px}button.primary{background:#087363;color:white}button[aria-pressed=true]{background:#102d34;color:white}input,select{display:block;width:100%;padding:9px;border:1px solid #9fb6b2;border-radius:8px;background:white;color:inherit;min-height:44px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}.stat,section{background:white;border:1px solid #d9e4e2;border-radius:15px;padding:16px}.stat strong{display:block;font-size:clamp(16px,3vw,26px);overflow-wrap:anywhere}.stat span,small{color:#496762}.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.row{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #e2ebea;padding:12px 0;overflow-wrap:anywhere}.row:last-child{border:0}.row button{text-align:start}.row strong{flex-shrink:0}.amount{direction:ltr;unicode-bidi:isolate}.empty{padding:20px 0;color:#496762}dialog{width:min(92vw,560px);max-height:85vh;border:0;border-radius:16px;color:inherit;padding:20px}dialog::backdrop{background:#102d3480}label{display:block;margin-top:10px}footer{margin-top:14px}#error{color:#9b2424}#notice{margin:10px 0}details{margin-top:18px}summary{cursor:pointer}.customer-payments{margin-top:10px;border:1px solid #d9e4e2;border-radius:10px;padding:10px 12px}.customer-payments summary{overflow-wrap:anywhere}.customer-payments summary small{display:block;margin-inline-start:18px}@media(max-width:480px){main{padding:12px}.stat{padding:9px}.stat span{font-size:14px}}
+*{box-sizing:border-box}body{margin:0;background:#f1f5f4;color:#102d34;font:16px/1.6 system-ui,sans-serif}header{background:#102d34;color:white;padding:26px 20px}main,.wrap{max-width:960px;margin:auto}main{padding:20px}h1,h2,p{margin:0}header p{color:#c6d9d8}.brand{display:flex;align-items:center;gap:12px}.brand img{width:clamp(62px,14vw,88px);height:auto;flex:none;border-radius:10px;object-fit:cover}.brand h1{font-size:clamp(24px,6vw,36px);line-height:1.25}.brand .trade{color:#ffd37a;margin-top:4px}button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:9px 14px;background:#dfecea;color:#102d34;min-height:44px}button.primary{background:#087363;color:white}button.danger{background:#fbe9e9;color:#9b2424}button[aria-pressed=true]{background:#102d34;color:white}input,select{display:block;width:100%;padding:9px;border:1px solid #9fb6b2;border-radius:8px;background:white;color:inherit;min-height:44px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}.stat,section{background:white;border:1px solid #d9e4e2;border-radius:15px;padding:16px}.stat strong{display:block;font-size:clamp(16px,3vw,26px);overflow-wrap:anywhere}.stat span,small{color:#496762}.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.row{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #e2ebea;padding:12px 0;overflow-wrap:anywhere}.row:last-child{border:0}.row button{text-align:start}.row strong{flex-shrink:0}.amount{direction:ltr;unicode-bidi:isolate}.empty{padding:20px 0;color:#496762}dialog{width:min(92vw,560px);max-height:85vh;border:0;border-radius:16px;color:inherit;padding:20px}dialog::backdrop{background:#102d3480}label{display:block;margin-top:10px}footer{margin-top:14px}#error{color:#9b2424}#notice{margin:10px 0}details{margin-top:18px}summary{cursor:pointer}.customer-payments{margin-top:10px;border:1px solid #d9e4e2;border-radius:10px;padding:10px 12px}.customer-payments summary{overflow-wrap:anywhere}.customer-payments summary small{display:block;margin-inline-start:18px}@media(max-width:480px){main{padding:12px}.stat{padding:9px}.stat span{font-size:14px}}
 </style>
 </head>
 <body>
@@ -52,7 +52,7 @@
     </section>
     <section id="payments" hidden>
       <h2>التحصيلات</h2>
-      <label>المندوب<select id="agentFilter"><option value="">كل المندوبين</option></select></label>
+      <label>المحصّل (المالك أو المندوب)<select id="agentFilter"><option value="">الكل</option></select></label>
       <div id="paymentList"></div>
     </section>
     <p id="notice" role="status"></p>
@@ -110,6 +110,7 @@ let locked = false;
 let revision = -1;
 
 const isOwner = () => ownerUnlocked;
+const ownerCollectorLabel = () => (branding.owner && branding.owner !== 'المالك' ? branding.owner + ' (في المقر)' : 'المالك (في المقر)');
 function status(message) { el('session').textContent = message; }
 
 function applyRoleUI() {
@@ -189,17 +190,25 @@ function collectionStatement(payments) {
     }).join('');
   return '<p>إجمالي التحصيل <b>' + money(total) + '</b></p>' +
     '<p>عدد العملاء اللي تم التحصيل منهم <b>' + byCustomer.size + '</b></p>' +
-    (groups || '<p class="empty">مفيش تحصيلات مسجلة للمندوب ده.</p>');
+    (groups || '<p class="empty">مفيش تحصيلات مسجلة للمحصّل ده.</p>');
 }
 
 function representatives() {
   const agents = new Map((data.agents || []).map(agent => [agent.name, agent]));
   for (const entry of data.entries) {
-    if (entry.type === 'payment' && entry.agent && !agents.has(entry.agent)) {
+    if (entry.type === 'payment' && entry.agent && !entry.agent.includes('(في المقر)') && !agents.has(entry.agent)) {
       agents.set(entry.agent, { name: entry.agent, phone: '' });
     }
   }
   return [...agents.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+}
+
+function collectorsList() {
+  const names = new Set([ownerCollectorLabel(), ...representatives().map(a => a.name)]);
+  for (const entry of data.entries) {
+    if (entry.type === 'payment' && entry.agent) names.add(entry.agent);
+  }
+  return [...names];
 }
 
 function render() {
@@ -226,8 +235,8 @@ function render() {
   const payments = data.entries.filter(e => e.type === 'payment');
   const filter = el('agentFilter');
   const previous = filter.value;
-  filter.innerHTML = '<option value="">كل المندوبين</option>' +
-    representatives().map(({ name }) => '<option value="' + safe(name) + '">' + safe(name) + '</option>').join('');
+  filter.innerHTML = '<option value="">الكل (المالك والمناديب)</option>' +
+    collectorsList().map(name => '<option value="' + safe(name) + '">' + safe(name) + '</option>').join('');
   if ([...filter.options].some(o => o.value === previous)) filter.value = previous;
 
   const visible = payments.filter(e => !filter.value || e.agent === filter.value);
@@ -312,12 +321,18 @@ async function sync(action, input) {
         balance: Number(input.opening) || 0
       });
     }
+  } else if (action === 'delete-customer') {
+    if (!isOwner()) throw Error('غير مصرح بحذف العملاء.');
+    if (!input.id) throw Error('العميل غير موجود.');
+    nextData.customers = nextData.customers.filter(c => c.id !== input.id);
+    nextData.entries = nextData.entries.filter(e => e.customer !== input.id);
   } else if (action === 'debt' || action === 'payment') {
     if (action === 'debt' && !isOwner()) throw Error('غير مصرح بتسجيل الديون.');
     if (!input.customer) throw Error('اختر العميل.');
     const agentName = String(input.agent || '').trim().replace(/\s+/g, ' ');
-    if (action === 'payment' && !agentName) throw Error('اكتب أو اختر اسم المندوب.');
-    if (action === 'payment' && !nextData.agents.some(a => a.name === agentName)) {
+    if (action === 'payment' && !agentName) throw Error('اكتب أو اختر اسم المحصّل.');
+    const isOwnerHQ = agentName.includes('(في المقر)');
+    if (action === 'payment' && !isOwnerHQ && !nextData.agents.some(a => a.name === agentName)) {
       nextData.agents.push({ name: agentName, phone: '', email: '' });
     }
     nextData.entries.push({
@@ -428,23 +443,20 @@ function addEntry(type, customer) {
   const payment = type === 'payment';
   const options = data.customers.map(c => '<option value="' + safe(c.id) + '" ' + (c.id === customer ? 'selected' : '') + '>' + safe(c.name + (c.phone ? ' · ' + c.phone : '')) + '</option>').join('');
   const agents = representatives();
-  if (payment && isOwner() && !agents.length) {
-    show('تسجيل دفعة', '<p>أضف مندوبًا أولًا علشان تختاره عند تسجيل الدفعة.</p><div class="bar"><button class="primary" id="firstAgent" type="button">إضافة مندوب</button></div>');
-    el('firstAgent').onclick = () => addAgent(() => addEntry(type, customer));
-    return;
-  }
   const agentOptions = agents.map(agent => '<option value="' + safe(agent.name) + '">' + safe(agent.name) + '</option>').join('');
-  const collectorAgentField = agents.length
-    ? '<label>المندوب<select name="agent" required><option value="">اختر اسمك</option>' + agentOptions + '</select></label>'
-    : '<label>اسم المندوب<input name="agent" required maxlength="100" placeholder="اكتب اسم المندوب"></label>';
+  const ownerOption = '<option value="' + safe(ownerCollectorLabel()) + '" selected>' + safe(ownerCollectorLabel()) + '</option>';
+
+  const collectorField = isOwner()
+    ? '<label>المحصّل (المالك أو المندوب)<select name="agent" required>' + ownerOption + agentOptions + '</select></label>'
+    : (agents.length
+      ? '<label>المندوب<select name="agent" required><option value="">اختر اسمك</option>' + agentOptions + '</select></label>'
+      : '<label>اسم المندوب<input name="agent" required maxlength="100" placeholder="اكتب اسم المندوب"></label>');
 
   form(payment ? 'تسجيل دفعة' : 'تسجيل دين',
     '<label>العميل<select name="customer" required>' + options + '</select></label>' +
     '<label>المبلغ بالجنيه<input name="amount" inputmode="decimal" required></label>' +
     '<label>التاريخ<input type="date" name="date" value="' + today() + '" required></label>' +
-    (payment ? (isOwner()
-      ? '<label>المندوب<select name="agent" required><option value="">اختر المندوب</option>' + agentOptions + '</select></label>'
-      : collectorAgentField) : '') +
+    (payment ? collectorField : '') +
     '<label>ملاحظة أو رقم مرجعي<input name="note" maxlength="250"></label>',
     f => sync(type, {
       customer: f.get('customer'),
@@ -487,7 +499,7 @@ function customerForm(customer) {
     '<label>اسم العميل<input name="name" required maxlength="120" value="' + safe(customer?.name || '') + '"></label>' +
     '<label>رقم الموبايل<input name="phone" type="tel" maxlength="30" value="' + safe(customer?.phone || '') + '"></label>' +
     '<label>المندوب المسؤول<select name="agent"><option value="">بدون تخصيص</option>' + agents + '</select></label>' +
-    (customer ? '' : '<label>الرصيد الافتتاحي بالجنيه<input name="opening" inputmode="decimal" placeholder="0"></label>'),
+    (customer ? '<div class="bar" style="margin-top:14px"><button type="button" class="danger" id="deleteCustomerBtn">حذف العميل نهائياً</button></div>' : '<label>الرصيد الافتتاحي بالجنيه<input name="opening" inputmode="decimal" placeholder="0"></label>'),
     f => {
       const opening = digits((f.get('opening') || '').trim());
       return sync('customer', {
@@ -498,6 +510,21 @@ function customerForm(customer) {
         opening: !opening || /^0+(\.0{1,2})?$/.test(opening) ? 0 : cents(opening)
       });
     });
+
+  if (customer) {
+    el('deleteCustomerBtn').onclick = async event => {
+      if (!confirm('تحذير: سيتم حذف العميل "' + customer.name + '" وجميع ديونه وتحصيلاته نهائياً. هل أنت متأكد؟')) return;
+      event.currentTarget.disabled = true;
+      try {
+        await sync('delete-customer', { id: customer.id });
+        el('modal').close();
+        el('notice').textContent = 'تم حذف العميل وجميع حركاته.';
+      } catch (error) {
+        el('error').textContent = error.message || 'تعذر حذف العميل.';
+        event.currentTarget.disabled = false;
+      }
+    };
+  }
 }
 
 el('add').onclick = () => customerForm();
@@ -509,7 +536,7 @@ el('clientList').onclick = event => {
   const id = event.target.closest('[data-customer]')?.dataset.customer;
   const customer = data.customers.find(c => c.id === id);
   if (!customer) return;
-  const controls = (isOwner() ? '<button id="clientEdit" type="button">تعديل العميل</button><button id="clientDebt" type="button">تسجيل دين</button>' : '') +
+  const controls = (isOwner() ? '<button id="clientEdit" type="button">تعديل / حذف العميل</button><button id="clientDebt" type="button">تسجيل دين</button>' : '') +
     '<button class="primary" id="clientPay" type="button">تسجيل دفعة</button>';
   show('كشف حساب ' + customer.name,
     (isOwner() ? '<p>الرصيد المتبقي <b>' + money(totals().balances.get(id) || 0) + '</b></p>' : '<p>تسجيل تحصيل للعميل</p>') +
@@ -531,7 +558,7 @@ el('body').onclick = event => {
     '<label>المبلغ بالجنيه<input name="amount" inputmode="decimal" value="' + (entry.amount / 100).toFixed(2) + '" required></label>' +
     '<label>التاريخ<input type="date" name="date" value="' + safe(entry.date) + '" required></label>' +
     '<label>ملاحظة أو رقم مرجعي<input name="note" maxlength="250" value="' + safe(entry.note || '') + '"></label>' +
-    '<button type="button" id="deleteEntry">حذف الحركة</button>',
+    '<button type="button" class="danger" id="deleteEntry">حذف الحركة</button>',
     f => sync('edit-entry', {
       id: entry.id,
       amount: cents(f.get('amount')),
